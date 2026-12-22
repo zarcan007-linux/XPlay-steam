@@ -73,6 +73,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $VcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $VcpkgRoot -or -not (Test-Path (Join-Path $VcpkgRoot 'vcpkg.exe'))) {
+            $VcpkgCommand = Get-Command vcpkg.exe -ErrorAction SilentlyContinue
+            if ($VcpkgCommand) { $VcpkgRoot = Split-Path $VcpkgCommand.Source }
+          }
+          if (-not $VcpkgRoot -or -not (Test-Path (Join-Path $VcpkgRoot 'vcpkg.exe'))) {
+            Write-Error 'The Windows runner does not provide vcpkg.'
+            exit 1
+          }
+          $env:VCPKG_ROOT = $VcpkgRoot
+          $env:VCPKGRS_TRIPLET = 'x64-windows-static-md'
+          & (Join-Path $VcpkgRoot 'vcpkg.exe') install openssl:x64-windows-static-md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path (Join-Path $VcpkgRoot 'installed\x64-windows-static-md\include\openssl\opensslv.h'))) {
+            Write-Error 'vcpkg completed without installing the OpenSSL headers.'
+            exit 1
+          }
           rustup toolchain install stable --profile minimal
           rustup default stable
           cargo build --manifest-path xodus-upstream/Cargo.toml --release --package xodus-cli

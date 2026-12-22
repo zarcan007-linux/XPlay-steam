@@ -59,7 +59,7 @@ The backend validates product IDs and paths and quotes every command argument be
 
 ### Windows
 
-Steam and Millennium can host the plugin. The plugin supports Xodus sign-in and package download/extraction on Windows, but these operations do not register an installed Windows game. Xodus has no Windows `run` command; Steam Play/game launching is not supported. If `xodus-cli.exe` is missing, `install.ps1` builds it from a pinned original Xodus commit and therefore requires Rust/Cargo, `protoc`, the MSVC C++ build tools/Windows SDK, and an internet connection.
+Steam and Millennium can host the plugin. The Windows installer checks for the `Microsoft.GamingServices` package and, if missing, installs only Microsoft Store product `9MWPM2CQNLHN` through `winget`'s `msstore` source. It does not install Xbox App, Insider Hub, or Game Bar. Gaming Services availability does not itself register Xodus-extracted files as a Windows game. Xodus has no Windows `run` command; Steam Play/game launching is not supported. If `xodus-cli.exe` is missing, `install.ps1` builds it from a pinned original Xodus commit and requires Rust/Cargo, `protoc`, the MSVC C++ build tools/Windows SDK, vcpkg, and an internet connection. The installer uses vcpkg to install the `x64-windows-static-md` OpenSSL build dependency.
 
 ### Steam Deck
 
@@ -77,7 +77,7 @@ From a checkout, run one of:
 .\install.ps1
 ```
 
-The Linux installer detects Steam, invokes Millennium's official Linux installer if needed, builds upstream Xodus CLI if `xodus-cli` is missing, and verifies the plugin files. Xodus's native build dependencies are not installed silently; a failed build reports Cargo's error and leaves the plugin uninstalled. The Windows installer verifies and installs the official Millennium release package, builds the pinned Xodus CLI from source if needed, installs the CLI with the plugin, and verifies the files. Install Rust/Cargo from [rustup.rs](https://rustup.rs), `protoc`, and the required MSVC C++ build tools/Windows SDK before rerunning the installer if any are missing.
+The Linux installer detects Steam, invokes Millennium's official Linux installer if needed, builds upstream Xodus CLI if `xodus-cli` is missing, and verifies the plugin files. Xodus's native build dependencies are not installed silently; a failed build reports Cargo's error and leaves the plugin uninstalled. The Windows installer installs only Gaming Services from Microsoft's Store if missing, verifies and installs the official Millennium release package, builds the pinned Xodus CLI from source if needed, installs the OpenSSL build dependency through an existing vcpkg installation, installs the CLI with the plugin, and verifies the files. Install Rust/Cargo from [rustup.rs](https://rustup.rs), `protoc`, vcpkg, and the required MSVC C++ build tools/Windows SDK before rerunning the installer if any are missing. Windows setup requires `winget` and an available Microsoft Store source.
 
 Restart Steam after installation. In Millennium's desktop quick-access panel, open **XPlay Steam** and use **Open Xodus sign-in** to complete authentication in Xodus's own sign-in window. Confirm the outcome in the displayed CLI output; a zero exit status alone is not proof that login completed. On Windows, enter a Store product ID and an absolute Windows destination such as `C:\XboxGames\Example`, then use **Download and extract via Xodus**. This creates files, not a Windows-registered or playable game. On Linux, configure Xodus Wine to launch supported packages.
 
@@ -136,7 +136,7 @@ The build copies the dependency-free frontend source into Millennium's expected 
 
 ## Troubleshooting
 
-- **Xodus CLI missing:** on Linux, install Rust/Cargo, `protoc`, and the native dependencies documented by Xodus, then rerun the installer. On Windows, install Rust/Cargo, `protoc`, and the MSVC C++ build tools/Windows SDK; `install.ps1` builds the pinned original Xodus source.
+- **Xodus CLI missing:** on Linux, install Rust/Cargo, `protoc`, and the native dependencies documented by Xodus, then rerun the installer. On Windows, install Rust/Cargo, `protoc`, vcpkg, and the MSVC C++ build tools/Windows SDK; `install.ps1` installs OpenSSL via vcpkg and builds the pinned original Xodus source.
 - **Login seems successful but no account is available:** the upstream login command can return success when no token was issued. Check the Xodus CLI's own output and retry there.
 - **Package access denied:** verify the Microsoft Store product ID, account access, market availability, and Xodus upstream support. XPlay does not invent or cache entitlements.
 - **Launch fails:** verify `.xodus-streaming.msixvc` exists, the executable path matches the package metadata, and the configured Wine binary is the Xodus-compatible runtime. Proton is not replaced or forked by this project.

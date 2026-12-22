@@ -27,6 +27,29 @@ if (-not $SteamRoot) {
     Stop-Install 'Steam was not detected in the standard registry locations. Install Steam and launch it once.'
 }
 
+$GamingServices = Get-AppxPackage -Name 'Microsoft.GamingServices' |
+    Where-Object { $_.Status -eq 'Ok' } |
+    Select-Object -First 1
+if (-not $GamingServices) {
+    $Winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if (-not $Winget) {
+        Stop-Install 'Microsoft Gaming Services is missing and winget is unavailable. Install Microsoft App Installer/winget, then rerun this script.'
+    }
+
+    Write-Host 'Microsoft Gaming Services is missing. Installing only its Microsoft Store package.'
+    & $Winget.Source install --id 9MWPM2CQNLHN --source msstore --exact --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -ne 0) {
+        Stop-Install "Microsoft Gaming Services installation failed with winget exit code $LASTEXITCODE."
+    }
+
+    $GamingServices = Get-AppxPackage -Name 'Microsoft.GamingServices' |
+        Where-Object { $_.Status -eq 'Ok' } |
+        Select-Object -First 1
+    if (-not $GamingServices) {
+        Stop-Install 'winget reported success, but Microsoft Gaming Services is not registered for this user. Restart Windows and rerun the installer.'
+    }
+}
+
 $PluginRoot = Join-Path $SteamRoot 'millennium\plugins'
 $PluginDir = Join-Path $PluginRoot 'xplay-steam'
 $BackendDir = Join-Path $PluginDir 'backend'
@@ -119,6 +142,31 @@ if (-not (Test-Path $XodusCli)) {
     if (-not (Get-Command protoc -ErrorAction SilentlyContinue)) {
         Stop-Install 'Xodus CLI builds require the Protocol Buffers compiler (protoc). Install protoc and rerun this installer; see the original Xodus build prerequisites.'
     }
+    $VcpkgRoot = @($env:VCPKG_ROOT, $env:VCPKG_INSTALLATION_ROOT) |
+        Where-Object { $_ -and (Test-Path (Join-Path $_ 'vcpkg.exe')) } |
+        Select-Object -First 1
+    if (-not $VcpkgRoot) {
+        $VcpkgCommand = Get-Command vcpkg.exe -ErrorAction SilentlyContinue
+        if ($VcpkgCommand) {
+            $VcpkgRoot = Split-Path $VcpkgCommand.Source
+        }
+    }
+    if (-not $VcpkgRoot -or -not (Test-Path (Join-Path $VcpkgRoot 'vcpkg.exe'))) {
+        Stop-Install 'Xodus CLI builds require Microsoft vcpkg. Install vcpkg and set VCPKG_ROOT, then rerun this installer.'
+    }
+    $env:VCPKG_ROOT = $VcpkgRoot
+    $env:VCPKGRS_TRIPLET = 'x64-windows-static-md'
+    $OpenSslHeader = Join-Path $VcpkgRoot 'installed\x64-windows-static-md\include\openssl\opensslv.h'
+    if (-not (Test-Path $OpenSslHeader)) {
+        Write-Host 'Installing the OpenSSL build dependency through vcpkg.'
+        & (Join-Path $VcpkgRoot 'vcpkg.exe') install openssl:x64-windows-static-md
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Install "vcpkg failed to install OpenSSL with exit code $LASTEXITCODE."
+        }
+    }
+    if (-not (Test-Path $OpenSslHeader)) {
+        Stop-Install 'vcpkg reported success, but the OpenSSL headers are still missing.'
+    }
 
     $XodusRevision = '4ba69362e263ac065151a8f5a7e6bcbe2865f4e0'
     $TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
@@ -152,5 +200,6 @@ if (-not (Test-Path $XodusCli)) {
 }
 
 Write-Host "XPlay Steam installed at $PluginDir."
+Write-Host 'Microsoft Gaming Services is present.'
 Write-Warning 'Windows support currently covers Xodus sign-in and package download/extraction. Xodus does not register extracted files as installed Windows games or expose its local run command on Windows.'
 Write-Host 'Restart Steam to load the plugin.'
