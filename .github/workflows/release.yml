@@ -1,0 +1,36 @@
+name: Release preparation
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to prepare as a draft release
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create draft release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then TAG="$INPUT_TAG"; else TAG="$REF_NAME"; fi
+          git fetch --tags
+          git rev-parse "$TAG" >/dev/null
+          gh release create "$TAG" --draft --generate-notes --verify-tag || {
+            echo "Could not create draft release for $TAG" >&2
+            exit 1
+          }

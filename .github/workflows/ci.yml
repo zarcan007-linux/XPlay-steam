@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Python tests when present
+        shell: bash
+        run: |
+          if [ -d tests ] || find . -maxdepth 3 -type f -name 'test_*.py' | grep -q .; then
+            python -m unittest discover -s tests -v
+          else
+            echo 'No Python tests are defined yet.'
+          fi
+      - name: Run frontend checks when present
+        shell: bash
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+            npm test -- --run
+          else
+            echo 'No frontend package is defined yet.'
+          fi
+      - name: Check installer syntax
+        if: runner.os == 'Linux'
+        run: |
+          if [ -f install.sh ]; then bash -n install.sh; fi
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
