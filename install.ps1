@@ -1,6 +1,10 @@
 $ErrorActionPreference = 'Stop'
+$script:ProjectDownloadRoot = $null
 
 function Stop-Install([string]$Message) {
+    if ($script:ProjectDownloadRoot -and (Test-Path $script:ProjectDownloadRoot)) {
+        Remove-Item $script:ProjectDownloadRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Write-Error "install.ps1: $Message"
     exit 1
 }
@@ -104,7 +108,23 @@ if (-not (Test-Path $MillenniumDll) -or -not (Test-Path $Shim)) {
     }
 }
 
-$ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ProjectRoot = $PSScriptRoot
+if (-not $ProjectRoot -or -not (Test-Path (Join-Path $ProjectRoot 'plugin.json'))) {
+    $script:ProjectDownloadRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    New-Item -ItemType Directory -Path $script:ProjectDownloadRoot | Out-Null
+    $ProjectArchive = Join-Path $script:ProjectDownloadRoot 'xplay-steam.zip'
+    try {
+        Invoke-WebRequest 'https://github.com/zarcan007-linux/XPlay-steam/archive/refs/heads/main.zip' -OutFile $ProjectArchive
+        Expand-Archive -LiteralPath $ProjectArchive -DestinationPath $script:ProjectDownloadRoot -Force
+    }
+    catch {
+        Stop-Install "Could not download the XPlay Steam installer payload: $($_.Exception.Message)"
+    }
+    $ProjectRoot = Join-Path $script:ProjectDownloadRoot 'XPlay-steam-main'
+    if (-not (Test-Path (Join-Path $ProjectRoot 'plugin.json'))) {
+        Stop-Install 'The downloaded XPlay Steam source archive is missing plugin files.'
+    }
+}
 $Bundle = Join-Path $ProjectRoot '.millennium\Dist\index.js'
 if (-not (Test-Path $Bundle)) {
     $Node = Get-Command node -ErrorAction SilentlyContinue
@@ -203,3 +223,6 @@ Write-Host "XPlay Steam installed at $PluginDir."
 Write-Host 'Microsoft Gaming Services is present.'
 Write-Warning 'Windows support currently covers Xodus sign-in and package download/extraction. Xodus does not register extracted files as installed Windows games or expose its local run command on Windows.'
 Write-Host 'Restart Steam to load the plugin.'
+if ($script:ProjectDownloadRoot) {
+    Remove-Item $script:ProjectDownloadRoot -Recurse -Force -ErrorAction SilentlyContinue
+}

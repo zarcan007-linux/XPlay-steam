@@ -52,7 +52,7 @@ The backend validates product IDs and paths and quotes every command argument be
 
 - 64-bit Linux, Steam, and Millennium for Linux.
 - Node.js 20+ only when building from source; the generated frontend is included in the repository.
-- Rust/Cargo and Git if `xodus-cli` is not already installed. Building Xodus also requires its documented native development prerequisites for `wry`/`tao`; see [Xodus build instructions](https://github.com/xodus-gaming/xodus#building).
+- Rust/Cargo if `xodus-cli` is not already installed. Building Xodus also requires its documented native development prerequisites for `wry`/`tao`; see [Xodus build instructions](https://github.com/xodus-gaming/xodus#building).
 - The Protocol Buffers compiler (`protoc`) if Xodus CLI must be built from source.
 - A compatible Xodus Wine build to launch games. This is not included.
 - A Microsoft account with valid access to the selected Xbox PC package.
@@ -67,7 +67,7 @@ Steam Deck is Linux-based, but game compatibility, storage layout, Xodus Wine av
 
 ## Installation
 
-From a checkout, run one of:
+Download and run only the installer for the platform:
 
 ```bash
 ./install.sh
@@ -77,9 +77,9 @@ From a checkout, run one of:
 .\install.ps1
 ```
 
-Neither installer requires GitHub CLI (`gh`); they fetch upstream releases and source over HTTPS. `gh` is only used by the repository's release-preparation workflow on GitHub Actions.
+Each installer also works when downloaded by itself: it fetches the project payload over HTTPS if it is not next to the repository files. Neither installer requires GitHub CLI (`gh`); `gh` is only used by the repository's release-preparation workflow on GitHub Actions.
 
-The Linux installer detects Steam, invokes Millennium's official Linux installer if needed, builds upstream Xodus CLI if `xodus-cli` is missing, and verifies the plugin files. Xodus's native build dependencies are not installed silently; a failed build reports Cargo's error and leaves the plugin uninstalled. The Windows installer installs only Gaming Services from Microsoft's Store if missing, verifies and installs the official Millennium release package, builds the pinned Xodus CLI from source if needed, installs the OpenSSL build dependency through an existing vcpkg installation, installs the CLI with the plugin, and verifies the files. Install Rust/Cargo from [rustup.rs](https://rustup.rs), `protoc`, vcpkg, and the required MSVC C++ build tools/Windows SDK before rerunning the installer if any are missing. Windows setup requires `winget` and an available Microsoft Store source.
+The Linux installer detects Steam, invokes Millennium's official Linux installer if needed, downloads pinned original Xodus source and builds its CLI if `xodus-cli` is missing, and verifies the plugin files. Xodus's native build dependencies are not installed silently; a failed build reports Cargo's error and leaves the plugin uninstalled. The Windows installer installs only Gaming Services from Microsoft's Store if missing, verifies and installs the official Millennium release package, builds the pinned Xodus CLI from source if needed, installs the OpenSSL build dependency through an existing vcpkg installation, installs the CLI with the plugin, and verifies the files. Install Rust/Cargo from [rustup.rs](https://rustup.rs), `protoc`, vcpkg, and the required MSVC C++ build tools/Windows SDK before rerunning the installer if any are missing. Windows setup requires `winget` and an available Microsoft Store source.
 
 Restart Steam after installation. In Millennium's desktop quick-access panel, open **XPlay Steam** and use **Open Xodus sign-in** to complete authentication in Xodus's own sign-in window. Confirm the outcome in the displayed CLI output; a zero exit status alone is not proof that login completed. On Windows, enter a Store product ID and an absolute Windows destination such as `C:\XboxGames\Example`, then use **Download and extract via Xodus**. This creates files, not a Windows-registered or playable game. On Linux, configure Xodus Wine to launch supported packages.
 
