@@ -53,7 +53,7 @@ if (-not (Test-Path $MillenniumDll) -or -not (Test-Path $Shim)) {
         $ChecksumFile = Join-Path $TempRoot $ChecksumName
         Invoke-WebRequest $Assets[$AssetName] -OutFile $Archive
         Invoke-WebRequest $Assets[$ChecksumName] -OutFile $ChecksumFile
-        $ExpectedHash = (Get-Content $ChecksumFile -Raw).Trim().Split(@(' ', "`t"))[0].ToUpperInvariant()
+        $ExpectedHash = ((Get-Content $ChecksumFile -Raw).Trim() -split '\s+')[0].ToUpperInvariant()
         $ActualHash = (Get-FileHash $Archive -Algorithm SHA256).Hash
         if ($ExpectedHash -notmatch '^[A-F0-9]{64}$' -or $ActualHash -ne $ExpectedHash) {
             Stop-Install 'Millennium archive checksum verification failed.'
@@ -74,6 +74,9 @@ if (-not (Test-Path $MillenniumDll) -or -not (Test-Path $Shim)) {
     }
     finally {
         Remove-Item $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path $MillenniumDll) -or -not (Test-Path $Shim)) {
+        Stop-Install 'Millennium installation did not create its expected Steam runtime files.'
     }
 }
 

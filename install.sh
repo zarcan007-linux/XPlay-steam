@@ -10,10 +10,6 @@ fi
 [[ "$(uname -s)" == Linux ]] || fail "This installer targets Linux."
 [[ "$(uname -m)" == x86_64 ]] || fail "The inspected Millennium Linux installer supports x86_64 only."
 
-for cmd in curl git jq; do
-    command -v "$cmd" >/dev/null 2>&1 || fail "Required command '$cmd' is missing. Install it and retry."
-done
-
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
@@ -31,6 +27,9 @@ done
 [[ -n "$STEAM_DIR" ]] || fail "Could not detect Steam. Install/run Steam once or set STEAM_DIR."
 
 if [[ ! -e /usr/lib/millennium/libmillennium_hhx64.so && ! -e "${STEAM_DIR}/steamrt64/libXtst.so.6" ]]; then
+    for cmd in curl jq; do
+        command -v "$cmd" >/dev/null 2>&1 || fail "Millennium is missing and required command '$cmd' is not installed."
+    done
     log "Millennium was not detected; installing the latest stable release with its official Linux installer."
     tag="$(curl -fsSL https://api.github.com/repos/SteamClientHomebrew/Millennium/releases/latest | jq -er '.tag_name')"
     tmp_installer="${workdir}/millennium-install.sh"
