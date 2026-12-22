@@ -1,0 +1,10 @@
+{
+  "name": "xplay-steam",
+  "common_name": "XPlay Steam",
+  "description": "Use the upstream Xodus CLI to install and launch Xbox PC games on Linux.",
+  "version": "0.1.0",
+  "useBackend": true,
+  "backendType": "lua",
+  "backend": "backend",
+  "frontend": "frontend"
+}

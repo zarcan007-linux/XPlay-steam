@@ -1,0 +1,161 @@
+const PLUGIN_NAME = "xplay-steam";
+
+function backend(method, payload) {
+    const args = payload === undefined ? {} : { request: payload };
+    return window.Millennium.callServerMethod(PLUGIN_NAME, method, args).then((value) => {
+        if (typeof value === "string") {
+            return JSON.parse(value);
+        }
+        return value;
+    });
+}
+
+function Panel() {
+    const React = window.SP_REACT;
+    const h = React.createElement;
+    const [settings, setSettings] = React.useState({
+        xodus_cli: "xodus-cli",
+        wine_path: "",
+        library_path: ""
+    });
+    const [status, setStatus] = React.useState(null);
+    const [productId, setProductId] = React.useState("");
+    const [destination, setDestination] = React.useState("");
+    const [executable, setExecutable] = React.useState("");
+    const [busy, setBusy] = React.useState(false);
+    const [message, setMessage] = React.useState("");
+    const [output, setOutput] = React.useState("");
+
+    const refresh = async () => {
+        try {
+            const result = await backend("get_status");
+            setStatus(result);
+            if (result?.xodus_cli !== undefined) {
+                setSettings((current) => ({
+                    ...current,
+                    xodus_cli: result.xodus_cli,
+                    wine_path: result.wine_path || "",
+                    library_path: result.library_path || ""
+                }));
+            }
+        } catch (error) {
+            setMessage(`Could not check Xodus: ${String(error)}`);
+        }
+    };
+
+    React.useEffect(() => {
+        refresh();
+    }, []);
+
+    const runAction = async (label, method, payload) => {
+        setBusy(true);
+        setMessage(`${label} is running. Xodus does not expose live progress to the plugin.`);
+        setOutput("");
+        try {
+            const result = await backend(method, payload);
+            setMessage(result?.ok ? `${label} command completed.` : `${label} failed: ${result?.error || "Unknown error"}`);
+            setOutput(result?.output || "");
+            if (method === "save_settings" && result?.ok) {
+                await refresh();
+            }
+        } catch (error) {
+            setMessage(`${label} failed: ${String(error)}`);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const field = (label, value, onChange, placeholder = "") =>
+        h("label", { className: "xplay-field" },
+            h("span", null, label),
+            h("input", {
+                className: "DialogInput",
+                value,
+                placeholder,
+                onChange: (event) => onChange(event.target.value),
+                spellCheck: false
+            }));
+
+    const button = (label, onClick, disabled = false) =>
+        h("button", {
+            className: "DialogButton",
+            disabled: disabled || busy,
+            onClick
+        }, label);
+
+    const section = (title, children) =>
+        h("section", { className: "xplay-section" },
+            h("h3", null, title),
+            children);
+
+    if (status?.supported === false) {
+        return h("div", { className: "xplay-panel" },
+            h("h2", null, "XPlay Steam"),
+            h("p", null, status.message),
+            h("p", { className: "xplay-note" },
+                "The upstream Xodus repository currently documents Linux CLI workflows. No Windows game-install or launch support is claimed."));
+    }
+
+    return h("div", { className: "xplay-panel" },
+        h("h2", null, "XPlay Steam"),
+        h("p", { className: "xplay-note" },
+            "This panel calls Xodus directly. It does not add Steam-owned licenses or claim Xbox games are Steam purchases."),
+        h("p", null, status?.available
+            ? `Xodus CLI detected: ${status.version_output || status.xodus_cli}`
+            : "Xodus CLI is not detected. Configure its command or install it first."),
+        section("Xodus configuration", [
+            field("CLI command or absolute path", settings.xodus_cli, (value) => setSettings({ ...settings, xodus_cli: value })),
+            field("Xodus Wine executable", settings.wine_path, (value) => setSettings({ ...settings, wine_path: value })),
+            field("Default library path (optional)", settings.library_path, (value) => setSettings({ ...settings, library_path: value })),
+            button("Save settings", () => runAction("Saving settings", "save_settings", settings))
+        ]),
+        section("Microsoft account", [
+            button("Open Xodus sign-in", () => runAction("Xodus sign-in", "start_xodus_login")),
+            h("p", { className: "xplay-note" },
+                "Sign-in is handled by the upstream Xodus CLI. Its current login command does not reliably report whether sign-in was completed or cancelled; verify the CLI result yourself.")
+        ]),
+        section("Install from Xbox", [
+            field("Microsoft Store product ID or content UUID", productId, setProductId),
+            field("Absolute Linux install directory", destination || settings.library_path, setDestination, "/path/to/game"),
+            button("Install via Xodus", () => runAction("Xodus install", "install_from_xbox", {
+                product_id: productId,
+                destination: destination || settings.library_path
+            }), !status?.available || !productId || !(destination || settings.library_path))
+        ]),
+        section("Launch an installed game", [
+            field("Installed game directory", destination || settings.library_path, setDestination, "/path/to/game"),
+            field("Package-relative executable path", executable, setExecutable, "Game.exe"),
+            button("Launch via Xodus", () => runAction("Xodus launch", "launch_local_game", {
+                destination: destination || settings.library_path,
+                wine_path: settings.wine_path,
+                executable
+            }), !status?.available || !settings.wine_path || !executable || !(destination || settings.library_path))
+        ]),
+        message && h("p", { role: "status", className: "xplay-status" }, message),
+        output && h("pre", { className: "xplay-output" }, output),
+        h("p", { className: "xplay-note" },
+            "Xodus currently provides no live progress, pause/resume, cancellation, entitlement-type breakdown, or Steam library API. Install and launch operations run synchronously and show output when Xodus exits."));
+}
+
+const React = window.SP_REACT;
+const pluginModule = {
+    default: async () => ({
+        content: React.createElement(Panel),
+        icon: React.createElement("span", { "aria-label": "XPlay Steam" }, "Xbox")
+    })
+};
+
+(async () => {
+    window.PLUGIN_LIST ||= {};
+    window.PLUGIN_LIST[PLUGIN_NAME] ||= {};
+    window.MILLENNIUM_SIDEBAR_NAVIGATION_PANELS ||= {};
+    Object.assign(window.PLUGIN_LIST[PLUGIN_NAME], {
+        ...pluginModule,
+        __millennium_internal_plugin_name_do_not_use_or_change__: PLUGIN_NAME
+    });
+    const pluginProps = await pluginModule.default();
+    if (pluginProps && pluginProps.content !== undefined && pluginProps.icon !== undefined) {
+        window.MILLENNIUM_SIDEBAR_NAVIGATION_PANELS[PLUGIN_NAME] = pluginProps;
+    }
+    window.MILLENNIUM_BACKEND_IPC?.postMessage(1, { pluginName: PLUGIN_NAME });
+})();

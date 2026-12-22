@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -27,27 +28,31 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run Python tests when present
-        shell: bash
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Lint, test, and build plugin
         run: |
-          if [ -d tests ] || find . -maxdepth 3 -type f -name 'test_*.py' | grep -q .; then
-            python -m unittest discover -s tests -v
-          else
-            echo 'No Python tests are defined yet.'
-          fi
-      - name: Run frontend checks when present
-        shell: bash
-        run: |
-          if [ -f package.json ]; then
-            npm ci
-            npm test -- --run
-          else
-            echo 'No frontend package is defined yet.'
-          fi
-      - name: Check installer syntax
+          npm run lint
+          npm test
+          npm run build
+          node --check .millennium/Dist/index.js
+      - name: Check Linux installer and Lua backend
         if: runner.os == 'Linux'
         run: |
-          if [ -f install.sh ]; then bash -n install.sh; fi
+          bash -n install.sh
+          sudo apt-get update
+          sudo apt-get install -y luajit
+          luajit -b backend/main.lua /tmp/xplay-backend.luac
+          luajit tests/backend_test.lua
+          rm /tmp/xplay-backend.luac
+      - name: Parse Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
 
   dependency-review:
     if: github.event_name == 'pull_request'
