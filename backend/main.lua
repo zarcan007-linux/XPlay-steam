@@ -15,7 +15,7 @@ local function quote_shell(value)
 end
 
 local function quote_windows(value)
-    for _, character in ipairs({ '"', "%", "!", "^", "&", "|", "<", ">", "(", ")", "\r", "\n" }) do
+    for _, character in ipairs({ '"', "%", "!", "^", "&", "|", "<", ">", "\r", "\n" }) do
         if value:find(character, 1, true) then
             return nil
         end

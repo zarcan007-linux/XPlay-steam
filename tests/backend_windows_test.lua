@@ -28,7 +28,7 @@ package.preload.utils = function()
             return "Xodus CLI output", 0
         end,
         get_backend_path = function()
-            return "C:\\Steam\\millennium\\plugins\\xplay-steam\\backend"
+            return "C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend"
         end
     }
 end
@@ -56,13 +56,13 @@ dofile("backend/main.lua")
 local status = get_status()
 assert(status.ok and status.supported and status.available)
 assert(status.platform == "windows" and not status.launch_supported)
-assert(status.xodus_cli == "C:\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe")
-assert(calls[1] == '""C:\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" --version 2>&1"')
+assert(status.xodus_cli == "C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe")
+assert(calls[1] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" --version 2>&1"')
 
 local before_login = #calls
 assert(start_xodus_login().ok)
 assert(#calls == before_login + 1)
-assert(calls[#calls] == '""C:\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "login" 2>&1"')
+assert(calls[#calls] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "login" 2>&1"')
 
 local destination = "C:\\Xbox Games\\Example"
 local installed = install_from_xbox({
@@ -70,7 +70,7 @@ local installed = install_from_xbox({
     destination = destination
 })
 assert(installed.ok and created_path == destination)
-assert(calls[#calls] == '""C:\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "streaming" "9NABC1234567" "C:\\Xbox Games\\Example" 2>&1"')
+assert(calls[#calls] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "streaming" "9NABC1234567" "C:\\Xbox Games\\Example" 2>&1"')
 
 local before_unsafe = #calls
 local unsafe = install_from_xbox({
