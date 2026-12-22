@@ -116,6 +116,9 @@ if (-not (Test-Path $XodusCli)) {
     if (-not $Cargo) {
         Stop-Install 'Xodus CLI is missing. Install Rust/Cargo from https://rustup.rs, reopen PowerShell, and rerun this installer.'
     }
+    if (-not (Get-Command protoc -ErrorAction SilentlyContinue)) {
+        Stop-Install 'Xodus CLI builds require the Protocol Buffers compiler (protoc). Install protoc and rerun this installer; see the original Xodus build prerequisites.'
+    }
 
     $XodusRevision = '4ba69362e263ac065151a8f5a7e6bcbe2865f4e0'
     $TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())

@@ -1,6 +1,7 @@
 local calls = {}
 local saved = {}
 local created_path
+local package_metadata = true
 
 package.preload.millennium = function()
     return {
@@ -39,7 +40,10 @@ package.preload.fs = function()
         is_directory = function()
             return true
         end,
-        is_file = function()
+        is_file = function(path)
+            if path:find(".xodus-streaming.msixvc", 1, true) then
+                return package_metadata
+            end
             return true
         end,
         join = function(left, right)
@@ -73,6 +77,15 @@ assert(created_path == destination)
 assert(calls[#calls]:find("'/tmp/xodus; echo injected'", 1, true))
 assert(calls[#calls]:find("'streaming' '9NABC1234567'", 1, true))
 assert(calls[#calls]:find("'/tmp/xplay'\\''s games'", 1, true))
+
+package_metadata = false
+local before_missing_metadata = #calls
+local missing_metadata = install_from_xbox({
+    product_id = "9NABC1234567",
+    destination = destination
+})
+assert(not missing_metadata.ok and #calls == before_missing_metadata + 1)
+package_metadata = true
 
 local launched = launch_local_game({
     destination = destination,

@@ -227,7 +227,14 @@ function install_from_xbox(request)
         return failure("The install destination is not a directory")
     end
 
-    return run_cli({ "streaming", product, destination })
+    local result = run_cli({ "streaming", product, destination })
+    if not result.ok then
+        return result
+    end
+    if not fs.is_file(fs.join(destination, ".xodus-streaming.msixvc")) then
+        return failure("Xodus exited successfully without leaving its MSIXVC package metadata; the package may not have been extracted.")
+    end
+    return result
 end
 
 function launch_local_game(request)

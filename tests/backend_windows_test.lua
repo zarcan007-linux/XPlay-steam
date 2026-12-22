@@ -1,5 +1,7 @@
 local calls = {}
 local created_path
+local package_metadata = true
+local produce_package = true
 
 package.config = "\\\n;\n?\n!\n-"
 
@@ -25,6 +27,9 @@ package.preload.utils = function()
     return {
         exec = function(command)
             calls[#calls + 1] = command
+            if command:find('"streaming"', 1, true) and produce_package then
+                package_metadata = true
+            end
             return "Xodus CLI output", 0
         end,
         get_backend_path = function()
@@ -42,7 +47,10 @@ package.preload.fs = function()
         is_directory = function()
             return true
         end,
-        is_file = function()
+        is_file = function(path)
+            if path:find(".xodus-streaming.msixvc", 1, true) then
+                return package_metadata
+            end
             return true
         end,
         join = function(left, right)
@@ -71,6 +79,17 @@ local installed = install_from_xbox({
 })
 assert(installed.ok and created_path == destination)
 assert(calls[#calls] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "streaming" "9NABC1234567" "C:\\Xbox Games\\Example" 2>&1"')
+
+package_metadata = false
+produce_package = false
+local before_missing_metadata = #calls
+local missing_metadata = install_from_xbox({
+    product_id = "9NABC1234567",
+    destination = destination
+})
+assert(not missing_metadata.ok and #calls == before_missing_metadata + 1)
+produce_package = true
+package_metadata = true
 
 local before_unsafe = #calls
 local unsafe = install_from_xbox({

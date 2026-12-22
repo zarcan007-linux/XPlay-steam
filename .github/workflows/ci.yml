@@ -59,6 +59,16 @@ jobs:
           repository: xodus-gaming/xodus
           ref: 4ba69362e263ac065151a8f5a7e6bcbe2865f4e0
           path: xodus-upstream
+      - name: Install Protocol Buffers compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command protoc -ErrorAction SilentlyContinue)) {
+            choco install protoc --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          protoc --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows Xodus CLI
         if: runner.os == 'Windows'
         shell: pwsh

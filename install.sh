@@ -42,6 +42,7 @@ fi
 if ! command -v xodus-cli >/dev/null 2>&1; then
     command -v cargo >/dev/null 2>&1 || fail "xodus-cli is missing and Cargo is not installed. Install Rust/Cargo or install xodus-cli manually."
     command -v git >/dev/null 2>&1 || fail "xodus-cli is missing and Git is not installed."
+    command -v protoc >/dev/null 2>&1 || fail "Xodus CLI builds require the Protocol Buffers compiler (protoc). Install it and retry."
     log "xodus-cli has no published upstream release binary; building it from the original Xodus repository."
     git clone --depth 1 https://github.com/xodus-gaming/xodus.git "${workdir}/xodus"
     cargo build --manifest-path "${workdir}/xodus/Cargo.toml" --release -p xodus-cli \
