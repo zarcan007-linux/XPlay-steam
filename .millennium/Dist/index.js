@@ -92,8 +92,7 @@ function Panel() {
         return h("div", { className: "xplay-panel" },
             h("h2", null, "XPlay Steam"),
             h("p", null, status.message),
-            h("p", { className: "xplay-note" },
-                "The upstream Xodus repository currently documents Linux CLI workflows. No Windows game-install or launch support is claimed."));
+            h("p", { className: "xplay-note" }, "No game operations are enabled on this platform."));
     }
 
     return h("div", { className: "xplay-panel" },
@@ -105,7 +104,7 @@ function Panel() {
             : "Xodus CLI is not detected. Configure its command or install it first."),
         section("Xodus configuration", [
             field("CLI command or absolute path", settings.xodus_cli, (value) => setSettings({ ...settings, xodus_cli: value })),
-            field("Xodus Wine executable", settings.wine_path, (value) => setSettings({ ...settings, wine_path: value })),
+            status?.launch_supported && field("Xodus Wine executable", settings.wine_path, (value) => setSettings({ ...settings, wine_path: value })),
             field("Default library path (optional)", settings.library_path, (value) => setSettings({ ...settings, library_path: value })),
             button("Save settings", () => runAction("Saving settings", "save_settings", settings))
         ]),
@@ -114,15 +113,16 @@ function Panel() {
             h("p", { className: "xplay-note" },
                 "Sign-in is handled by the upstream Xodus CLI. Its current login command does not reliably report whether sign-in was completed or cancelled; verify the CLI result yourself.")
         ]),
-        section("Install from Xbox", [
+        section(status?.platform === "windows" ? "Download and extract Xbox package" : "Stream Xbox package to local files", [
             field("Microsoft Store product ID or content UUID", productId, setProductId),
-            field("Absolute Linux install directory", destination || settings.library_path, setDestination, "/path/to/game"),
-            button("Install via Xodus", () => runAction("Xodus install", "install_from_xbox", {
+            field(status?.platform === "windows" ? "Absolute Windows destination directory" : "Absolute Linux destination directory",
+                destination || settings.library_path, setDestination, status?.platform === "windows" ? "C:\\XboxGames\\Game" : "/path/to/game"),
+            button("Download and extract via Xodus", () => runAction("Xodus package extraction", "install_from_xbox", {
                 product_id: productId,
                 destination: destination || settings.library_path
             }), !status?.available || !productId || !(destination || settings.library_path))
         ]),
-        section("Launch an installed game", [
+        status?.launch_supported && section("Launch a local game with Xodus Wine", [
             field("Installed game directory", destination || settings.library_path, setDestination, "/path/to/game"),
             field("Package-relative executable path", executable, setExecutable, "Game.exe"),
             button("Launch via Xodus", () => runAction("Xodus launch", "launch_local_game", {
@@ -134,7 +134,9 @@ function Panel() {
         message && h("p", { role: "status", className: "xplay-status" }, message),
         output && h("pre", { className: "xplay-output" }, output),
         h("p", { className: "xplay-note" },
-            "Xodus currently provides no live progress, pause/resume, cancellation, entitlement-type breakdown, or Steam library API. Install and launch operations run synchronously and show output when Xodus exits."));
+            status?.platform === "windows"
+                ? "On Windows, Xodus can sign in and download/extract package files. Its CLI has no Windows game registration or launch command, so extracted files are not presented as an installed or playable Windows game."
+                : "Xodus currently provides no live progress, pause/resume, cancellation, entitlement-type breakdown, or Steam library API. Package extraction and launch operations run synchronously and show output when Xodus exits."));
 }
 
 const React = window.SP_REACT;

@@ -2,7 +2,7 @@
 
 XPlay Steam is an experimental [Millennium](https://github.com/SteamClientHomebrew/Millennium) plugin that delegates Xbox PC package operations to the original [Xodus](https://github.com/xodus-gaming/xodus) project. It does not use Xodus Nexus, a cloud service, or browser shortcuts.
 
-> **Status: early Linux integration, not a complete Steam library integration.** The current upstream Xodus CLI can sign in, resolve a Windows Desktop package, check package access through Xbox services, stream/extract an MSIXVC package, and run supported local packages through Xodus Wine. This plugin exposes those real CLI operations. Upstream does not yet expose the account, install-progress, cancellation, ownership-type, or Steam-library APIs required for the rest of the requested experience. This project does not claim those features work.
+> **Status: early Linux/Windows Xodus CLI integration, not a complete Steam library integration.** The inspected upstream Xodus CLI provides sign-in and MSIXVC package streaming/extraction on Windows and Linux; its local game-run command is Unix-only. On Windows, extracted package files are not registered with Windows Gaming Services and are not represented as installed or playable games. This plugin does not claim that Windows games can be launched.
 
 XPlay Steam is unofficial and is not affiliated with Microsoft, Xbox, Valve, or Millennium.
 
@@ -10,7 +10,7 @@ XPlay Steam is unofficial and is not affiliated with Microsoft, Xbox, Valve, or 
 
 - A Millennium quick-access panel with configurable Xodus CLI, Xodus Wine, and install-directory paths.
 - Microsoft sign-in delegated to `xodus-cli login`; Xodus retains its own token/keychain handling.
-- Local Linux installation delegated to `xodus-cli streaming <product-id> <directory>`. Xodus resolves package metadata and requests the package from Xbox services; access failures are reported by Xodus.
+- Local package download and extraction on Linux and Windows delegated to `xodus-cli streaming <product-id> <directory>`. Xodus resolves package metadata and requests the package from Xbox services; access failures are reported by Xodus. On Windows this extracts files only; it does not register/install a Windows game.
 - Local launch delegated to `xodus-cli run <directory> <wine-path> --exe <package-relative-executable>`.
 - The UI labels operations as Xbox/Xodus operations and never calls Xbox access a Steam purchase.
 - Linux and Windows installer scripts install the plugin into the Millennium plugin directory. The Linux installer uses Millennium's official installer when Millennium is absent and builds Xodus CLI from its upstream source if it is absent.
@@ -24,7 +24,7 @@ These are synchronous CLI operations. Xodus progress output is shown after the c
 - No purchased-vs-Game-Pass breakdown, subscription expiry detection, or catalog departure notifications. Xodus package access checks do not expose that classification to this plugin.
 - No pause, resume, cancellation, live speed/ETA, update management, uninstall UI, or installation verification API.
 - Xodus service is not a general launcher API: its current protobuf route is unimplemented and its XML route currently handles a limited Xbox token request.
-- **Linux only for Xbox operations.** Xodus documents Linux builds and its `run` command is Unix-only. The Windows installer can install the Millennium plugin, but XPlay disables Xbox operations there. Windows support is not claimed.
+- Windows Xodus sign-in and package download/extraction are enabled when the Windows CLI is built and available. **Windows game registration and launch are not implemented:** upstream Xodus gates `run` to Unix and does not provide a Windows Gaming Services registration path.
 - Xodus Wine is required to run games. It is a separate upstream project and must be installed/configured by the user; this installer does not install or modify Wine/Proton.
 - Game compatibility depends on Xodus, its MSIXVC support, Xodus Wine, and the individual game. No DRM or entitlement bypass is implemented.
 
@@ -58,7 +58,7 @@ The backend validates product IDs and paths and quotes every command argument be
 
 ### Windows
 
-Steam and Millennium can host the plugin, but Xbox operations are disabled because the inspected Xodus project does not document a supported Windows game-install/launch path. The Windows installer is provided for plugin installation and development/inspection only.
+Steam and Millennium can host the plugin. The plugin supports Xodus sign-in and package download/extraction on Windows, but these operations do not register an installed Windows game. Xodus has no Windows `run` command; Steam Play/game launching is not supported. If `xodus-cli.exe` is missing, `install.ps1` builds it from a pinned original Xodus commit and therefore requires Rust/Cargo and an internet connection.
 
 ### Steam Deck
 
@@ -76,11 +76,11 @@ From a checkout, run one of:
 .\install.ps1
 ```
 
-The Linux installer detects Steam, invokes Millennium's official Linux installer if needed, builds upstream Xodus CLI if `xodus-cli` is missing, and verifies the plugin files. Xodus's native build dependencies are not installed silently; a failed build reports Cargo's error and leaves the plugin uninstalled. The Windows installer uses the official Millennium release package and installs the plugin, but the Xodus operations remain disabled on Windows.
+The Linux installer detects Steam, invokes Millennium's official Linux installer if needed, builds upstream Xodus CLI if `xodus-cli` is missing, and verifies the plugin files. Xodus's native build dependencies are not installed silently; a failed build reports Cargo's error and leaves the plugin uninstalled. The Windows installer verifies and installs the official Millennium release package, builds the pinned Xodus CLI from source if needed, installs the CLI with the plugin, and verifies the files. If Rust/Cargo is missing, install it from [rustup.rs](https://rustup.rs), reopen PowerShell, and rerun the installer.
 
-Restart Steam after installation. In Millennium's desktop quick-access panel, open **XPlay Steam**, set the Xodus CLI and Xodus Wine paths, and save. Use **Open Xodus sign-in** and complete authentication in Xodus's own sign-in window. Confirm the outcome in the displayed CLI output; a zero exit status alone is not proof that login completed.
+Restart Steam after installation. In Millennium's desktop quick-access panel, open **XPlay Steam** and use **Open Xodus sign-in** to complete authentication in Xodus's own sign-in window. Confirm the outcome in the displayed CLI output; a zero exit status alone is not proof that login completed. On Windows, enter a Store product ID and an absolute Windows destination such as `C:\XboxGames\Example`, then use **Download and extract via Xodus**. This creates files, not a Windows-registered or playable game. On Linux, configure Xodus Wine to launch supported packages.
 
-To attempt an installation, enter the Microsoft Store product ID or content UUID and an absolute Linux destination, then choose **Install via Xodus**. Xodus checks package access with its upstream APIs. The plugin does not assert whether that access came from purchase or Game Pass. To run a package, provide the install directory, configured Xodus Wine path, and the package-relative executable path expected by Xodus.
+Xodus checks package access with its upstream APIs. The plugin does not assert whether that access came from purchase or Game Pass. On Linux, provide the extracted directory, configured Xodus Wine path, and package-relative executable path to launch a supported package.
 
 ## Xodus integration
 
@@ -92,7 +92,7 @@ xodus-cli streaming <product-id-or-content-id> <destination>
 xodus-cli run <destination> <xodus-wine-path> --exe <package-relative-executable>
 ```
 
-Xodus has no published CLI release assets at the time this project was initialized. If missing, `install.sh` clones the upstream repository and builds `xodus-cli` with Cargo. Alternatively, build it manually following the upstream README. Review upstream requirements and license terms before building or distributing Xodus.
+The `run` subcommand is compiled only for Unix targets. The Windows installer builds `xodus-cli.exe` from original Xodus commit `4ba69362e263ac065151a8f5a7e6bcbe2865f4e0`; that Windows CLI supports sign-in and streaming/extraction, not Windows package registration or game launching. Xodus has no published CLI release assets. If missing, `install.sh` clones upstream and builds `xodus-cli` with Cargo. Review upstream requirements and license terms before building or distributing Xodus.
 
 The `streaming` command extracts package files and keeps `.xodus-streaming.msixvc` metadata. It is an actual local package operation, not a cloud stream. Xodus currently exposes terminal progress only, so the plugin waits synchronously and displays output when the process exits.
 
@@ -109,7 +109,7 @@ npm test
 npm run build
 ```
 
-The build copies the dependency-free frontend source into Millennium's expected distribution path. Linux CI additionally syntax-checks the Lua backend and shell installer. Windows CI validates the PowerShell installer and frontend bundle. These checks do **not** build or validate Xodus, Microsoft authentication, a Windows game backend, Xodus Wine, or an Xbox game.
+The build copies the dependency-free frontend source into Millennium's expected distribution path. Linux CI syntax-checks the Lua backend and shell installer and runs both Linux and simulated-Windows backend command-validation tests. Windows CI parses the PowerShell installer and builds the pinned upstream Xodus CLI for Windows. These checks do **not** validate Microsoft authentication, Windows Gaming Services registration, game launching, Xodus Wine, or an Xbox game.
 
 ## GitHub Actions
 
@@ -126,7 +126,7 @@ The build copies the dependency-free frontend source into Millennium's expected 
 ├── frontend/index.js        Millennium quick-access UI
 ├── .millennium/Dist/        Generated, installable frontend bundle
 ├── scripts/                 Build and metadata validation scripts
-├── tests/                   Node-based metadata/UI contract tests
+├── tests/                   Node and Lua backend command-validation tests
 ├── install.sh               Linux installer
 ├── install.ps1              Windows plugin installer
 ├── plugin.json              Millennium plugin manifest
@@ -135,10 +135,11 @@ The build copies the dependency-free frontend source into Millennium's expected 
 
 ## Troubleshooting
 
-- **Xodus CLI missing:** install `xodus-cli` from the original Xodus repository. On Linux, the installer attempts a Cargo build and reports native dependency/build failures.
+- **Xodus CLI missing:** on Linux, the installer attempts a Cargo build and reports native dependency/build failures. On Windows, install Rust/Cargo from rustup.rs and rerun `install.ps1`; it builds the pinned original Xodus source.
 - **Login seems successful but no account is available:** the upstream login command can return success when no token was issued. Check the Xodus CLI's own output and retry there.
 - **Package access denied:** verify the Microsoft Store product ID, account access, market availability, and Xodus upstream support. XPlay does not invent or cache entitlements.
 - **Launch fails:** verify `.xodus-streaming.msixvc` exists, the executable path matches the package metadata, and the configured Wine binary is the Xodus-compatible runtime. Proton is not replaced or forked by this project.
+- **Windows files do not appear in Xbox app/Steam as an installed game:** expected; Xodus streaming extracts files but does not register them with Windows Gaming Services, and the upstream CLI has no Windows game-launch command.
 - **Plugin missing in Steam:** confirm Millennium is active, the plugin is under the Millennium plugins directory, and restart Steam.
 - **Install appears frozen:** Xodus CLI does not currently provide this plugin with live progress or cancellation. The operation runs synchronously; do not terminate it unless you accept a potentially incomplete package.
 

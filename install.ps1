@@ -29,6 +29,7 @@ if (-not $SteamRoot) {
 
 $PluginRoot = Join-Path $SteamRoot 'millennium\plugins'
 $PluginDir = Join-Path $PluginRoot 'xplay-steam'
+$BackendDir = Join-Path $PluginDir 'backend'
 $MillenniumDll = Join-Path $SteamRoot 'millennium\lib\millennium.dll'
 $Shim = Join-Path $SteamRoot 'wsock32.dll'
 
@@ -109,6 +110,44 @@ foreach ($RequiredFile in @(
     }
 }
 
+$XodusCli = Join-Path $BackendDir 'bin\xodus-cli.exe'
+if (-not (Test-Path $XodusCli)) {
+    $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
+    if (-not $Cargo) {
+        Stop-Install 'Xodus CLI is missing. Install Rust/Cargo from https://rustup.rs, reopen PowerShell, and rerun this installer.'
+    }
+
+    $XodusRevision = '4ba69362e263ac065151a8f5a7e6bcbe2865f4e0'
+    $TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    New-Item -ItemType Directory -Path $TempRoot | Out-Null
+    try {
+        $Archive = Join-Path $TempRoot 'xodus.zip'
+        Invoke-WebRequest "https://github.com/xodus-gaming/xodus/archive/$XodusRevision.zip" -OutFile $Archive
+        Expand-Archive -LiteralPath $Archive -DestinationPath $TempRoot -Force
+        $XodusSource = Join-Path $TempRoot "xodus-$XodusRevision"
+        if (-not (Test-Path (Join-Path $XodusSource 'Cargo.toml'))) {
+            Stop-Install 'The pinned original Xodus source archive is incomplete.'
+        }
+        Write-Host "Building the original Xodus CLI from commit $XodusRevision for Windows."
+        & $Cargo.Source build --manifest-path (Join-Path $XodusSource 'Cargo.toml') --release --package xodus-cli
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Install 'The Windows Xodus CLI build failed. Review Cargo output and upstream Windows build requirements.'
+        }
+        $BuiltCli = Join-Path $XodusSource 'target\release\xodus-cli.exe'
+        if (-not (Test-Path $BuiltCli)) {
+            Stop-Install 'Cargo completed without producing the expected xodus-cli.exe.'
+        }
+        New-Item -ItemType Directory -Path (Split-Path $XodusCli) -Force | Out-Null
+        Copy-Item $BuiltCli $XodusCli -Force
+    }
+    finally {
+        Remove-Item $TempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+if (-not (Test-Path $XodusCli)) {
+    Stop-Install 'Xodus CLI installation verification failed.'
+}
+
 Write-Host "XPlay Steam installed at $PluginDir."
-Write-Warning 'Xodus game operations are disabled on Windows because upstream Xodus does not document a supported Windows install/launch path.'
+Write-Warning 'Windows support currently covers Xodus sign-in and package download/extraction. Xodus does not register extracted files as installed Windows games or expose its local run command on Windows.'
 Write-Host 'Restart Steam to load the plugin.'
