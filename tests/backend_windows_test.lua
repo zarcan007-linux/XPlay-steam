@@ -112,6 +112,11 @@ local before_launch = #calls
 local apps = list_windows_store_apps()
 assert(apps.ok and apps.output:find("Example.Package!Game", 1, true))
 assert(#calls == before_launch + 1)
+assert(calls[#calls]:find(
+    "RwBlAHQALQBTAHQAYQByAHQAQQBwAHAAcwAgAHwAIABTAG8AcgB0AC0ATwBiAGoAZQBjAHQAIABOAGEAbQBlACAAfAAgAFMAZQBsAGUAYwB0AC0ATwBiAGoAZQBjAHQAIABOAGEAbQBlACwAIABBAHAAcABJAEQAIAB8ACAAQwBvAG4AdgBlAHIAdABUAG8ALQBKAHMAbwBuACAALQBDAG8AbQBwAHIAZQBzAHMA",
+    1,
+    true
+))
 
 before_launch = #calls
 local launch = launch_windows_store_game({
