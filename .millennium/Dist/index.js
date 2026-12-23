@@ -124,7 +124,7 @@ function Panel() {
             h("p", { className: "xplay-note" },
                 "Sign-in is handled by the upstream Xodus CLI. Its current login command does not reliably report whether sign-in was completed or cancelled; verify the CLI result yourself.")
         ]),
-        status?.platform === "windows" && section("Install with Microsoft Store and Gaming Services", [
+        status?.platform === "windows" && section("Install Xbox game via Microsoft Store", [
             field("Microsoft Store product ID", productId, setProductId),
             button("Verify Xbox access and install", () => runAction("Microsoft Store installation", "install_from_xbox", {
                 product_id: productId
