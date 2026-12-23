@@ -265,7 +265,7 @@ function install_from_xbox(request)
         if status ~= 0 then
             return {
                 ok = false,
-                error = "Microsoft Store / Gaming Services installation failed (winget status " .. tostring(status) .. ").",
+                error = "Microsoft Store product installation failed (winget status " .. tostring(status) .. ").",
                 output = tail(output),
                 exit_status = status
             }
