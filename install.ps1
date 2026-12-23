@@ -156,9 +156,8 @@ foreach ($RequiredFile in @(
 $XodusCli = Join-Path $BackendDir 'bin\xodus-cli.exe'
 $XodusCliReady = $false
 if (Test-Path $XodusCli) {
-    $RunHelp = (& $XodusCli run --help 2>&1 | Out-String)
-    $RunHelpExitCode = $LASTEXITCODE
-    $XodusCliReady = $RunHelpExitCode -eq 0 -and $RunHelp -match '--exe' -and $RunHelp -notmatch '<WINE>'
+    & $XodusCli entitlement --help *> $null
+    $XodusCliReady = $LASTEXITCODE -eq 0
 }
 if (-not $XodusCliReady) {
     $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
@@ -205,7 +204,7 @@ if (-not $XodusCliReady) {
         if (-not (Test-Path (Join-Path $XodusSource 'Cargo.toml'))) {
             Stop-Install 'The pinned original Xodus source archive is incomplete.'
         }
-        & (Join-Path $ProjectRoot 'scripts\patch-xodus-windows-run.ps1') -XodusRoot $XodusSource
+        & (Join-Path $ProjectRoot 'scripts\patch-xodus-store-entitlement.ps1') -XodusRoot $XodusSource
         Write-Host "Building the original Xodus CLI from commit $XodusRevision for Windows."
         & $Cargo.Source build --manifest-path (Join-Path $XodusSource 'Cargo.toml') --release --package xodus-cli
         if ($LASTEXITCODE -ne 0) {
@@ -225,14 +224,14 @@ if (-not $XodusCliReady) {
 if (-not (Test-Path $XodusCli)) {
     Stop-Install 'Xodus CLI installation verification failed.'
 }
-$RunHelp = (& $XodusCli run --help 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -or $RunHelp -notmatch '--exe' -or $RunHelp -match '<WINE>') {
-    Stop-Install 'Xodus CLI verification failed: the patched native Windows run command is unavailable.'
+& $XodusCli entitlement --help *> $null
+if ($LASTEXITCODE -ne 0) {
+    Stop-Install 'Xodus CLI verification failed: the Xbox entitlement command is unavailable.'
 }
 
 Write-Host "XPlay Steam installed at $PluginDir."
 Write-Host 'Microsoft Gaming Services is present.'
-Write-Warning 'Windows game launch decrypts entitled encrypted package files into the selected game directory. Games requiring Windows package identity or additional Gaming Services registration may still fail.'
+Write-Host 'Windows game installation uses Xodus entitlement verification followed by WinGet Microsoft Store installation through AppInstallManager.'
 Write-Host 'Restart Steam to load the plugin.'
 if ($script:ProjectDownloadRoot) {
     Remove-Item $script:ProjectDownloadRoot -Recurse -Force -ErrorAction SilentlyContinue

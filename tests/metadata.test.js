@@ -18,7 +18,10 @@ test("frontend only exposes implemented Xodus operations", async () => {
     assert.match(source, /start_xodus_login/);
     assert.match(source, /install_from_xbox/);
     assert.match(source, /launch_local_game/);
-    assert.match(source, /does not add Steam-owned licenses/);
+    assert.match(source, /launch_windows_store_game/);
+    assert.match(source, /list_windows_store_apps/);
+    assert.match(source, /Verify Xbox access and install/);
+    assert.match(source, /never represented as a Steam purchase/);
 });
 
 test("Windows installer installs only the Gaming Services Store product when missing", async () => {
@@ -30,6 +33,17 @@ test("Windows installer installs only the Gaming Services Store product when mis
         "    & $Winget.Source install --id 9MWPM2CQNLHN --source msstore --exact --accept-source-agreements --accept-package-agreements"
     ]);
     assert.doesNotMatch(source, /Get-Command gh(?:\.exe)?/i);
+});
+
+test("Windows game deployment verifies Xodus access before invoking the Store source", async () => {
+    const backend = await readFile(path.join(root, "backend", "main.lua"), "utf8");
+    const installer = await readFile(path.join(root, "install.ps1"), "utf8");
+    assert.match(backend, /run_cli\(\{ "entitlement", product \}\)/);
+    assert.match(backend, /'"--source"'/);
+    assert.match(backend, /'"msstore"'/);
+    assert.match(backend, /AppUserModelID/);
+    assert.match(installer, /patch-xodus-store-entitlement\.ps1/);
+    assert.match(backend, /Windows Xbox games must be launched through their installed Store AppUserModelID/);
 });
 
 test("platform installers bootstrap from a single file without GitHub CLI", async () => {

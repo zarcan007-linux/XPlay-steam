@@ -20,6 +20,8 @@ function Panel() {
     });
     const [status, setStatus] = React.useState(null);
     const [productId, setProductId] = React.useState("");
+    const [appUserModelId, setAppUserModelId] = React.useState("");
+    const [installedApps, setInstalledApps] = React.useState([]);
     const [destination, setDestination] = React.useState("");
     const [executable, setExecutable] = React.useState("");
     const [busy, setBusy] = React.useState(false);
@@ -49,12 +51,21 @@ function Panel() {
 
     const runAction = async (label, method, payload) => {
         setBusy(true);
-        setMessage(`${label} is running. Xodus does not expose live progress to the plugin.`);
+        setMessage(`${label} is running. Output will be shown when the operation exits.`);
         setOutput("");
         try {
             const result = await backend(method, payload);
             setMessage(result?.ok ? `${label} command completed.` : `${label} failed: ${result?.error || "Unknown error"}`);
             setOutput(result?.output || "");
+            if (method === "list_windows_store_apps" && result?.ok) {
+                try {
+                    const parsed = JSON.parse(result.output || "[]");
+                    const apps = Array.isArray(parsed) ? parsed : [parsed];
+                    setInstalledApps(apps.filter((app) => app && typeof app.Name === "string" && typeof app.AppID === "string"));
+                } catch (error) {
+                    setMessage(`Could not parse the installed Windows app list: ${String(error)}`);
+                }
+            }
             if (method === "save_settings" && result?.ok) {
                 await refresh();
             }
@@ -98,14 +109,14 @@ function Panel() {
     return h("div", { className: "xplay-panel" },
         h("h2", null, "XPlay Steam"),
         h("p", { className: "xplay-note" },
-            "This panel calls Xodus directly. It does not add Steam-owned licenses or claim Xbox games are Steam purchases."),
+            "Xodus handles Xbox account and access checks; Windows game deployment uses the Microsoft Store. Xbox access is never represented as a Steam purchase."),
         h("p", null, status?.available
             ? `Xodus CLI detected: ${status.version_output || status.xodus_cli}`
             : "Xodus CLI is not detected. Configure its command or install it first."),
         section("Xodus configuration", [
             field("CLI command or absolute path", settings.xodus_cli, (value) => setSettings({ ...settings, xodus_cli: value })),
             status?.platform === "linux" && field("Xodus Wine executable", settings.wine_path, (value) => setSettings({ ...settings, wine_path: value })),
-            field("Default library path (optional)", settings.library_path, (value) => setSettings({ ...settings, library_path: value })),
+            status?.platform === "linux" && field("Default library path (optional)", settings.library_path, (value) => setSettings({ ...settings, library_path: value })),
             button("Save settings", () => runAction("Saving settings", "save_settings", settings))
         ]),
         section("Microsoft account", [
@@ -113,33 +124,53 @@ function Panel() {
             h("p", { className: "xplay-note" },
                 "Sign-in is handled by the upstream Xodus CLI. Its current login command does not reliably report whether sign-in was completed or cancelled; verify the CLI result yourself.")
         ]),
-        section(status?.platform === "windows" ? "Download and extract Xbox package" : "Stream Xbox package to local files", [
+        status?.platform === "windows" && section("Install with Microsoft Store and Gaming Services", [
+            field("Microsoft Store product ID", productId, setProductId),
+            button("Verify Xbox access and install", () => runAction("Microsoft Store installation", "install_from_xbox", {
+                product_id: productId
+            }), !status?.available || !status?.entitlement_supported || !productId)
+        ]),
+        status?.platform === "linux" && section("Stream Xbox package to local files", [
             field("Microsoft Store product ID or content UUID", productId, setProductId),
-            field(status?.platform === "windows" ? "Absolute Windows destination directory" : "Absolute Linux destination directory",
-                destination || settings.library_path, setDestination, status?.platform === "windows" ? "C:\\XboxGames\\Game" : "/path/to/game"),
+            field("Absolute Linux destination directory",
+                destination || settings.library_path, setDestination, "/path/to/game"),
             button("Download and extract via Xodus", () => runAction("Xodus package extraction", "install_from_xbox", {
                 product_id: productId,
                 destination: destination || settings.library_path
             }), !status?.available || !productId || !(destination || settings.library_path))
         ]),
-        status?.launch_supported && section(status?.platform === "windows" ? "Launch local Windows game" : "Launch a local game with Xodus Wine", [
-            field("Installed game directory", destination || settings.library_path, setDestination,
-                status?.platform === "windows" ? "C:\\XboxGames\\Game" : "/path/to/game"),
+        status?.platform === "windows" && section("Launch an installed Xbox game", [
+            button("Refresh installed apps", () => runAction("Installed Windows app list", "list_windows_store_apps")),
+            h("label", { className: "xplay-field" },
+                h("span", null, "Installed app"),
+                h("select", {
+                    className: "DialogInput",
+                    value: appUserModelId,
+                    onChange: (event) => setAppUserModelId(event.target.value)
+                },
+                h("option", { value: "" }, "Select an installed app"),
+                ...installedApps.map((app) => h("option", { key: app.AppID, value: app.AppID }, app.Name)))),
+            button("Launch installed game", () => runAction("Windows Store app launch", "launch_windows_store_game", {
+                app_user_model_id: appUserModelId
+            }), !appUserModelId)
+        ]),
+        status?.platform === "linux" && status?.launch_supported && section("Launch a local game with Xodus Wine", [
+            field("Installed game directory", destination || settings.library_path, setDestination, "/path/to/game"),
             field("Package-relative executable path", executable, setExecutable, "Game.exe"),
             button("Launch via Xodus", () => runAction("Xodus launch", "launch_local_game", {
                 destination: destination || settings.library_path,
                 wine_path: settings.wine_path,
                 executable
-            }), !status?.available || (status?.platform === "linux" && !settings.wine_path)
+            }), !status?.available || !settings.wine_path
                 || !executable || !(destination || settings.library_path))
         ]),
         message && h("p", { role: "status", className: "xplay-status" }, message),
         output && h("pre", { className: "xplay-output" }, output),
         h("p", { className: "xplay-note" },
             status?.platform === "windows"
-                ? (status?.launch_supported
-                    ? "Windows launch uses Xodus entitlement checks and decrypts encrypted package files into the selected local game directory before starting the executable. Games requiring Windows package identity or additional Gaming Services registration may still fail to launch."
-                    : "This Xodus CLI build does not include the Windows launch support patch. Reinstall XPlay Steam with the current installer and rebuild the bundled Xodus CLI.")
+                ? (status?.entitlement_supported
+                    ? "Windows installation checks Xbox package access through Xodus, then asks WinGet's Microsoft Store source to install the Store product using Windows AppInstallManager. That is a real Store deployment, not Xodus file extraction. Refresh installed apps after installation, select the game, and launch its registered Windows app identity. A real-game end-to-end run is not yet verified."
+                    : "The bundled Xodus CLI does not include the required entitlement-check command. Reinstall XPlay Steam with the current installer.")
                 : "Xodus currently provides no live progress, pause/resume, cancellation, entitlement-type breakdown, or Steam library API. Package extraction and launch operations run synchronously and show output when Xodus exits."));
 }
 
