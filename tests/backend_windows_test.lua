@@ -2,6 +2,7 @@ local calls = {}
 local created_path
 local package_metadata = true
 local produce_package = true
+local windows_run_supported = true
 
 package.config = "\\\n;\n?\n!\n-"
 
@@ -27,6 +28,12 @@ package.preload.utils = function()
     return {
         exec = function(command)
             calls[#calls + 1] = command
+            if command:find('"run" "--help"', 1, true) then
+                if windows_run_supported then
+                    return "Usage: xodus-cli.exe run [OPTIONS] <SOURCE> --exe <EXE>", 0
+                end
+                return "error: unrecognized subcommand 'run'", 2
+            end
             if command:find('"streaming"', 1, true) and produce_package then
                 package_metadata = true
             end
@@ -63,9 +70,10 @@ dofile("backend/main.lua")
 
 local status = get_status()
 assert(status.ok and status.supported and status.available)
-assert(status.platform == "windows" and not status.launch_supported)
+assert(status.platform == "windows" and status.launch_supported)
 assert(status.xodus_cli == "C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe")
 assert(calls[1] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" --version 2>&1"')
+assert(calls[2] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "run" "--help" 2>&1"')
 
 local before_login = #calls
 assert(start_xodus_login().ok)
@@ -101,9 +109,19 @@ assert(not unsafe.ok and #calls == before_unsafe and created_path == destination
 local before_launch = #calls
 local launch = launch_local_game({
     destination = destination,
-    wine_path = "C:\\wine.exe",
     executable = "Game.exe"
 })
-assert(not launch.ok and #calls == before_launch)
+assert(launch.ok and #calls == before_launch + 1)
+assert(calls[#calls] == '""C:\\Program Files (x86)\\Steam\\millennium\\plugins\\xplay-steam\\backend\\bin\\xodus-cli.exe" "run" "C:\\Xbox Games\\Example" "--exe" "Game.exe" 2>&1"')
+
+local before_traversal = #calls
+local traversal = launch_local_game({
+    destination = destination,
+    executable = "..\\outside.exe"
+})
+assert(not traversal.ok and #calls == before_traversal)
+
+windows_run_supported = false
+assert(not get_status().launch_supported)
 
 print("Windows backend command-validation tests passed.")

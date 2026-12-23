@@ -151,6 +151,14 @@ function get_status()
         command_line = '"' .. command_line .. '"'
     end
     local output, status = utils.exec(command_line)
+    local launch_supported = is_linux()
+    if is_windows() and quoted_executable then
+        local help_command = quoted_executable .. ' "run" "--help" 2>&1'
+        local help_output, help_status = utils.exec('"' .. help_command .. '"')
+        launch_supported = help_output ~= nil and help_status == 0
+            and help_output:find("--exe", 1, true) ~= nil
+            and help_output:find("<WINE>", 1, true) == nil
+    end
     return {
         ok = true,
         supported = true,
@@ -159,7 +167,7 @@ function get_status()
         wine_path = values.wine_path or "",
         library_path = values.library_path or "",
         available = output ~= nil and status == 0,
-        launch_supported = is_linux(),
+        launch_supported = launch_supported,
         version_output = output and trim(tail(output)) or "",
         check_status = status
     }
@@ -238,31 +246,47 @@ function install_from_xbox(request)
 end
 
 function launch_local_game(request)
-    if not is_linux() then
-        return failure("The inspected Xodus CLI exposes its local game-run command on Unix only; Windows launching is not supported.")
-    end
     if type(request) ~= "table" then
-        return failure("Expected an install directory, Xodus Wine path, and executable")
+        return failure("Expected an install directory and package-relative executable path")
     end
 
     local destination = request.destination
-    local wine = request.wine_path
     local executable = request.executable
-    if type(destination) ~= "string" or destination:sub(1, 1) ~= "/"
-        or type(wine) ~= "string" or wine:sub(1, 1) ~= "/"
-        or type(executable) ~= "string" or trim(executable) == ""
-        or #destination > 4096 or #wine > 4096 or #executable > 4096
-        or destination:find("%z") or wine:find("%z") or executable:find("%z") then
-        return failure("Use absolute Linux paths and a non-empty package-relative executable path")
+    local absolute_destination = type(destination) == "string" and (
+        (is_linux() and destination:sub(1, 1) == "/")
+        or (is_windows() and (
+            destination:match("^[%a]:[\\/]") ~= nil
+            or destination:match("^\\\\[^\\]+\\[^\\]+") ~= nil
+        ))
+    )
+    if not absolute_destination or type(executable) ~= "string" or trim(executable) == ""
+        or #destination > 4096 or #executable > 4096
+        or destination:find("%z") or executable:find("%z") then
+        return failure("Use an absolute install directory and a non-empty package-relative executable path")
     end
-    if not fs.is_file(wine) then
+    if is_windows() then
+        if not quote_windows(destination) or not quote_windows(executable) then
+            return failure("The Windows game path contains characters that cannot be safely passed to Command Prompt")
+        end
+        for component in executable:gmatch("[^\\/]+") do
+            if component == "." or component == ".." or component:find(":", 1, true) then
+                return failure("The Windows executable must stay inside the game directory")
+            end
+        end
+    elseif type(request.wine_path) ~= "string" or request.wine_path:sub(1, 1) ~= "/"
+        or #request.wine_path > 4096 or request.wine_path:find("%z") then
+        return failure("Use an absolute Linux Xodus Wine executable path")
+    elseif not fs.is_file(request.wine_path) then
         return failure("The configured Xodus Wine executable does not exist")
     end
     if not fs.is_file(fs.join(destination, ".xodus-streaming.msixvc")) then
         return failure("This directory does not contain Xodus streaming package metadata")
     end
 
-    return run_cli({ "run", destination, wine, "--exe", executable })
+    if is_windows() then
+        return run_cli({ "run", destination, "--exe", executable })
+    end
+    return run_cli({ "run", destination, request.wine_path, "--exe", executable })
 end
 
 return {

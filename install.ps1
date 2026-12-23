@@ -154,7 +154,13 @@ foreach ($RequiredFile in @(
 }
 
 $XodusCli = Join-Path $BackendDir 'bin\xodus-cli.exe'
-if (-not (Test-Path $XodusCli)) {
+$XodusCliReady = $false
+if (Test-Path $XodusCli) {
+    $RunHelp = (& $XodusCli run --help 2>&1 | Out-String)
+    $RunHelpExitCode = $LASTEXITCODE
+    $XodusCliReady = $RunHelpExitCode -eq 0 -and $RunHelp -match '--exe' -and $RunHelp -notmatch '<WINE>'
+}
+if (-not $XodusCliReady) {
     $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
     if (-not $Cargo) {
         Stop-Install 'Xodus CLI is missing. Install Rust/Cargo from https://rustup.rs, reopen PowerShell, and rerun this installer.'
@@ -199,6 +205,7 @@ if (-not (Test-Path $XodusCli)) {
         if (-not (Test-Path (Join-Path $XodusSource 'Cargo.toml'))) {
             Stop-Install 'The pinned original Xodus source archive is incomplete.'
         }
+        & (Join-Path $ProjectRoot 'scripts\patch-xodus-windows-run.ps1') -XodusRoot $XodusSource
         Write-Host "Building the original Xodus CLI from commit $XodusRevision for Windows."
         & $Cargo.Source build --manifest-path (Join-Path $XodusSource 'Cargo.toml') --release --package xodus-cli
         if ($LASTEXITCODE -ne 0) {
@@ -218,10 +225,14 @@ if (-not (Test-Path $XodusCli)) {
 if (-not (Test-Path $XodusCli)) {
     Stop-Install 'Xodus CLI installation verification failed.'
 }
+$RunHelp = (& $XodusCli run --help 2>&1 | Out-String)
+if ($LASTEXITCODE -ne 0 -or $RunHelp -notmatch '--exe' -or $RunHelp -match '<WINE>') {
+    Stop-Install 'Xodus CLI verification failed: the patched native Windows run command is unavailable.'
+}
 
 Write-Host "XPlay Steam installed at $PluginDir."
 Write-Host 'Microsoft Gaming Services is present.'
-Write-Warning 'Windows support currently covers Xodus sign-in and package download/extraction. Xodus does not register extracted files as installed Windows games or expose its local run command on Windows.'
+Write-Warning 'Windows game launch decrypts entitled encrypted package files into the selected game directory. Games requiring Windows package identity or additional Gaming Services registration may still fail.'
 Write-Host 'Restart Steam to load the plugin.'
 if ($script:ProjectDownloadRoot) {
     Remove-Item $script:ProjectDownloadRoot -Recurse -Force -ErrorAction SilentlyContinue

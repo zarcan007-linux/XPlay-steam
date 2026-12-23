@@ -49,6 +49,8 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/patch-xodus-windows-run.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
       - name: Test Windows backend command construction
         if: runner.os == 'Linux'
         run: luajit tests/backend_windows_test.lua
@@ -90,12 +92,21 @@ jobs:
             Write-Error 'vcpkg completed without installing the OpenSSL headers.'
             exit 1
           }
+          ./scripts/patch-xodus-windows-run.ps1 -XodusRoot xodus-upstream
+          ./scripts/patch-xodus-windows-run.ps1 -XodusRoot xodus-upstream
           rustup toolchain install stable --profile minimal
           rustup default stable
           cargo build --manifest-path xodus-upstream/Cargo.toml --release --package xodus-cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --manifest-path xodus-upstream/Cargo.toml --release --package xodus-cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & xodus-upstream/target/release/xodus-cli.exe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $RunHelp = (& xodus-upstream/target/release/xodus-cli.exe run --help 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $RunHelp -notmatch '--exe' -or $RunHelp -match '<WINE>') {
+            Write-Error 'The built Xodus CLI does not expose the expected native Windows run command.'
+            exit 1
+          }
 
   dependency-review:
     if: github.event_name == 'pull_request'

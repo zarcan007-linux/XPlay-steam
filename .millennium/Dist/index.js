@@ -104,7 +104,7 @@ function Panel() {
             : "Xodus CLI is not detected. Configure its command or install it first."),
         section("Xodus configuration", [
             field("CLI command or absolute path", settings.xodus_cli, (value) => setSettings({ ...settings, xodus_cli: value })),
-            status?.launch_supported && field("Xodus Wine executable", settings.wine_path, (value) => setSettings({ ...settings, wine_path: value })),
+            status?.platform === "linux" && field("Xodus Wine executable", settings.wine_path, (value) => setSettings({ ...settings, wine_path: value })),
             field("Default library path (optional)", settings.library_path, (value) => setSettings({ ...settings, library_path: value })),
             button("Save settings", () => runAction("Saving settings", "save_settings", settings))
         ]),
@@ -122,20 +122,24 @@ function Panel() {
                 destination: destination || settings.library_path
             }), !status?.available || !productId || !(destination || settings.library_path))
         ]),
-        status?.launch_supported && section("Launch a local game with Xodus Wine", [
-            field("Installed game directory", destination || settings.library_path, setDestination, "/path/to/game"),
+        status?.launch_supported && section(status?.platform === "windows" ? "Launch local Windows game" : "Launch a local game with Xodus Wine", [
+            field("Installed game directory", destination || settings.library_path, setDestination,
+                status?.platform === "windows" ? "C:\\XboxGames\\Game" : "/path/to/game"),
             field("Package-relative executable path", executable, setExecutable, "Game.exe"),
             button("Launch via Xodus", () => runAction("Xodus launch", "launch_local_game", {
                 destination: destination || settings.library_path,
                 wine_path: settings.wine_path,
                 executable
-            }), !status?.available || !settings.wine_path || !executable || !(destination || settings.library_path))
+            }), !status?.available || (status?.platform === "linux" && !settings.wine_path)
+                || !executable || !(destination || settings.library_path))
         ]),
         message && h("p", { role: "status", className: "xplay-status" }, message),
         output && h("pre", { className: "xplay-output" }, output),
         h("p", { className: "xplay-note" },
             status?.platform === "windows"
-                ? "On Windows, Xodus can sign in and download/extract package files. Its CLI has no Windows game registration or launch command, so extracted files are not presented as an installed or playable Windows game."
+                ? (status?.launch_supported
+                    ? "Windows launch uses Xodus entitlement checks and decrypts encrypted package files into the selected local game directory before starting the executable. Games requiring Windows package identity or additional Gaming Services registration may still fail to launch."
+                    : "This Xodus CLI build does not include the Windows launch support patch. Reinstall XPlay Steam with the current installer and rebuild the bundled Xodus CLI.")
                 : "Xodus currently provides no live progress, pause/resume, cancellation, entitlement-type breakdown, or Steam library API. Package extraction and launch operations run synchronously and show output when Xodus exits."));
 }
 
