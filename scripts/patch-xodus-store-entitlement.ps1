@@ -7,6 +7,8 @@ $ErrorActionPreference = 'Stop'
 
 function Replace-Once([string]$Path, [string]$Old, [string]$New) {
     $Content = [System.IO.File]::ReadAllText($Path).Replace("`r`n", "`n")
+    $Old = $Old.Replace("`r`n", "`n")
+    $New = $New.Replace("`r`n", "`n")
     if ($Content.Contains($New)) {
         return
     }
